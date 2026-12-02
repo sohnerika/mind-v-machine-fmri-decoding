@@ -4,9 +4,6 @@ __pycache__/
 .ipynb_checkpoints/
 *.mat
 results/features/
-results/y/
 results/encoding_backup/
-results/**/*.npz
-!results/split/*.npz
 .DS_Store
 __pycache__/
