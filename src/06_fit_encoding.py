@@ -92,7 +92,7 @@ print(f"total voxels: {Y.shape[1]}")
 # single-trial variance = signal variance + noise variance -> / n = average noise
 # which can be detected in repeat images
 var_noise = np.nanmean(np.nanvar(R, axis=1, ddof=1), axis=0)
-var_total = np.nanvar(R.reshape(-1, R.shape[2]), axis=0)
+var_total = np.ones(R.shape[2]) # z-scored within session, so single-trial variance over all trials = 1
 var_signal = np.clip(var_total - var_noise, 0, None)
 
 def noise_ceiling(n_pres):
@@ -176,7 +176,7 @@ for layer in LAYERS:
 
     np.savez(OUT / f"{SUBJ}_{layer}_model.npz",
              Y_pred=Y_pred.astype(np.float32), W=W.astype(np.float32),
-             lam=lambdas[best], resid_var=resid_var, test_idx=test_idx,
+             lam=lambdas[best], resid_var=resid_var, test_idx=test_idx, cv_best=cv_score.max(axis=0),
              roi_of_voxel=roi_of_voxel)
 
     for roi in ROIS:

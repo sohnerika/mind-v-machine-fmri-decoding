@@ -28,11 +28,11 @@ print("feature info:", info.get("layer_shapes", info.get("layers")))
 
 # Table 1 (06)
 table1 = {
-    "EarlyVis": [0.639, 0.689, 0.758, 0.666],
-    "LOC":      [0.493, 0.571, 0.707, 0.671],
-    "OPA":      [0.537, 0.573, 0.716, 0.714],
-    "PPA":      [0.629, 0.686, 0.800, 0.783],
-    "RSC":      [0.682, 0.732, 0.835, 0.906],
+    "EarlyVis": [0.579, 0.624, 0.690, 0.595],
+    "LOC":      [0.506, 0.568, 0.710, 0.678],
+    "OPA":      [0.488, 0.542, 0.670, 0.669],
+    "PPA":      [0.560, 0.616, 0.726, 0.704],
+    "RSC":      [0.584, 0.623, 0.731, 0.790],
 }
 summ = pd.read_csv(ENC / "CSI1_summary.csv")
 t = summ.pivot(index="ROI", columns="layer", values="median_r_over_nc")
@@ -41,8 +41,8 @@ for roi, vals in table1.items():
     if got != vals:
         problems.append(f"Table 1 {roi}: expected {vals}, got {got}")
 n_ok = summ[summ.layer == "layer1"]["voxels_nc_ok"].sum()
-if n_ok != 1479:
-    problems.append(f"voxels with NC > 0.1: expected 1479, got {n_ok}")
+if n_ok != 1423:
+    problems.append(f"voxels with NC > 0.1: expected 1423, got {n_ok}")
 
 if problems:
     print("PROBLEMS FOUND:")

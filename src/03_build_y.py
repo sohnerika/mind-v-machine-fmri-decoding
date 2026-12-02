@@ -57,6 +57,7 @@ for name in trials["image"]:
     if name not in images:
         images.append(name)
     codes.append(images.index(name))
+codes = np.array(codes)    # array, so codes == c compares each trial
 
 counts = np.bincount(codes)
 rep_ids = np.flatnonzero(counts > 1)
