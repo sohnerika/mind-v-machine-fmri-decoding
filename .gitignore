@@ -4,6 +4,5 @@ __pycache__/
 .ipynb_checkpoints/
 *.mat
 results/features/
-results/encoding_backup/
 .DS_Store
 __pycache__/
