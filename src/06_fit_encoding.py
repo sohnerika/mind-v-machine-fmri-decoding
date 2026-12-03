@@ -176,7 +176,7 @@ for layer in LAYERS:
 
     np.savez(OUT / f"{SUBJ}_{layer}_model.npz",
              Y_pred=Y_pred.astype(np.float32), W=W.astype(np.float32),
-             lam=lambdas[best], resid_var=resid_var, test_idx=test_idx, cv_best=cv_score.max(axis=0),
+             lam=lambdas[best], resid_var=resid_var, test_idx=test_idx, cv_best=cv_score.max(axis=0), Z_train=Z_train.astype(np.float32), Z_test=Z_test.astype(np.float32),
              roi_of_voxel=roi_of_voxel)
 
     for roi in ROIS:
