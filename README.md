@@ -78,7 +78,7 @@ aws s3 cp --no-sign-request s3://openneuro.org/ds001499/ data/fmri/ds001499 --re
 The data files are too big for GitHub, so they're not included in this repo.
  
 ### Running the pipeline
-Run the scripts in `src/` in order, from the repo root:
+Install the packages with `pip install -r requirements.txt`, then run the scripts in `src/` in order, from the repo root:
  
 | Step | Script | What it does |
 |------|--------|--------------|
@@ -98,7 +98,9 @@ Run the scripts in `src/` in order, from the repo root:
 | 14 | `14_single_layer_decoding.py` | Compares decoding with each single layer against the composite model |
 | 15 | `15_decoding_figures.py` | Makes the Method 2 figures |
  
-`check_outputs.py` confirms the split, brain responses, and encoding results match our report. `inspect_roi_betas.py` is an optional look at the raw ROI data.
+Most scripts finish in seconds. `11_decode_covariance.py` and `14_single_layer_decoding.py` take a few minutes each and `12_gaussian_prior.py` about 1 minute, since they refit the ridge models on every CV fold.
+
+`check_outputs.py` confirms the split, brain responses, encoding results, and decoding results match our report. `inspect_roi_betas.py` is an optional look at the raw ROI data.
  
 ---
  
@@ -161,9 +163,9 @@ Given CSI1's brain response to a test image, the decoder scores all 983 test ima
 mind-vs-machine-fmri-decoding/
 ├── assets/          # Images and diagrams used in this README
 ├── data/            # BOLD5000 images and fMRI data (not tracked)
-├── notebooks/       # Analysis notebooks
 ├── src/             # Feature extraction, models, and decoding code
 ├── results/         # Outputs (only the small result tables are tracked)
+├── requirements.txt # Python packages
 ├── LICENSE
 └── README.md
 ```
