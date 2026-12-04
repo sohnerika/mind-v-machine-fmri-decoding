@@ -89,6 +89,14 @@ Run the scripts in `src/` in order, from the repo root:
 | 5 | `05_extract_features.py` | Extracts ResNet-50 features from all four layers |
 | 6 | `06_fit_encoding.py` | Fits the encoding model (PCA + ridge regression per voxel) and scores it against each voxel's noise ceiling |
 | 7 | `07_table2_bootstrap.py` | Bootstrap confidence intervals for the layer comparisons |
+| 8 | `08_composite_model.py` | Builds one composite encoding model for decoding, using each voxel's best layer by CV score |
+| 9 | `09_decode.py` | Bayesian image identification with a flat prior, treating voxels as independent (baseline) |
+| 10 | `10_priors.py` | Compares the flat prior with a prior based on image source (RQ2) |
+| 11 | `11_decode_covariance.py` | Decodes with the full voxel noise covariance, with shrinkage and temperature picked on the training images |
+| 12 | `12_gaussian_prior.py` | Adds a Gaussian prior over CNN features, with its weight picked on the training images (RQ2) |
+| 13 | `13_decoding_bootstrap.py` | Bootstrap confidence intervals for decoding accuracy |
+| 14 | `14_single_layer_decoding.py` | Compares decoding with each single layer against the composite model |
+| 15 | `15_decoding_figures.py` | Makes the Method 2 figures |
  
 `check_outputs.py` confirms the split, brain responses, and encoding results match our report. `inspect_roi_betas.py` is an optional look at the raw ROI data.
  
@@ -119,8 +127,32 @@ Running Method 1 also surfaced a few weaknesses in our analysis. Some are alread
 | Small leak in model selection | Standardization and PCA are fit on all training images, including the CV folds used to pick lambda | Fit them inside each CV fold. The test set is not affected |
 | Noise ceiling uncertainty | The noise ceiling comes from only 113 repeated images, so it could be underestimated, which would inflate scores like RSC's 0.906 | Resample the repeated images to see how stable the ceiling is |
 | Linear readout only | Ridge regression can only find linear relationships between features and voxels | Train a small neural network (MLP) on the same features and compare |
-| Image prior for Method 2 | A prior based on image source gives every test image the same probability, so it can't change identification results | Choose a prior that differs across individual images |
  
+---
+ 
+## Method 2 Findings: Bayesian Decoding
+
+Given CSI1's brain response to a test image, the decoder scores all 983 test images by their posterior and picks the most likely one. Chance is 1 in 983 (0.1%).
+
+### Results
+- Treating voxels as independent, the decoder picks the right image 4.6% of the time, but it's badly overconfident: it puts 85% of the posterior on its top guess on average
+- Neighboring voxels share noise, so the independent model counts the same evidence many times. Modeling the full noise covariance, estimated from held-out training residuals and shrunk toward the diagonal, raises top-1 accuracy to **16.0%** (95% CI 13.6-18.1%) and top-5 to 34.4%. The gain is +11.4 points (95% CI 9.1-13.7). With a temperature picked on the training images, the decoder's confidence (16.5%) now matches its accuracy
+- **RQ2:** neither prior changes accuracy. The source prior comes out flat because the split is stratified by source, and a Gaussian prior over CNN features only hurts, so CV on the training images picks a weight of 0. Since every test image is the right answer exactly once, the true prior is flat, so a prior can only help by correcting errors in the encoding model
+- Layer 3 alone decodes as well as the composite model (17.3% vs 16.0%, difference not significant), while layers 1, 2, and 4 each do 8-12 points worse. This lines up with Method 1, where Layer 3 also predicted the brain best
+
+<p align="center">
+  <img src="results/decoding/resnet50/figures/topk_accuracy.png" alt="Top-k identification accuracy for the full-covariance and independent-voxel decoders vs chance" width="440">
+  <img src="results/decoding/resnet50/figures/single_layer_top1.png" alt="Top-1 identification accuracy for each ResNet-50 layer and the composite model with 95% bootstrap CIs" width="440">
+</p>
+
+### Fixed
+
+| Issue | What we found | Fix |
+|-------|---------------|-----|
+| Overconfident likelihood | Treating voxels as independent made the decoder 85% confident while right 4.6% of the time | Full noise covariance with shrinkage picked on the training images (`11_decode_covariance.py`) |
+| Default shrinkage was too weak | Ledoit-Wolf picked almost no shrinkage (0.02), which only reached 5.5% top-1 | Pick the shrinkage by decoding accuracy on the training CV folds instead (best around 0.7) |
+| Image prior couldn't change results | A prior based on image source gives every test image the same probability | Tried a Gaussian prior over CNN features that differs across images (`12_gaussian_prior.py`); it doesn't help either, for the reason above |
+
 ---
  
 ## Repo Structure
