@@ -45,6 +45,7 @@ w = v.pivot_table(index=["voxel", "ROI"], columns="layer", values="rn").reset_in
 nc = v[v.layer == "layer1"].set_index("voxel")["nc"]
 w = w[w["voxel"].map(nc) > 0.1]
 rng = np.random.default_rng(0)
+results = []
 print("Voxel-level bootstrap")
 
 # == STEP 2: POINT ESTIMATION == # 
@@ -63,6 +64,7 @@ for a, b in PAIRS:
 
         lo, hi = np.percentile(boots, [2.5, 97.5])
         print(f"  {a}-{b} {roi:8s} {np.median(d):+.3f} [{lo:+.3f}, {hi:+.3f}]")
+        results.append({"method": "voxel", "comparison": f"{a}-{b}", "ROI": roi, "median": np.median(d), "ci_low": lo, "ci_high": hi})
 
 # == STEP 3: BOOTSTRAPPING == # 
 
@@ -108,3 +110,6 @@ for a, b in PAIRS_IMG:
     for r in ROIS:
         lo, hi = np.percentile(boots[r], [2.5, 97.5])
         print(f"  {a}-{b} {r:8s} {np.median(boots[r]):+.3f} [{lo:+.3f}, {hi:+.3f}]")
+        results.append({"method": "image", "comparison": f"{a}-{b}", "ROI": r, "median": np.median(boots[r]), "ci_low": lo, "ci_high": hi})
+pd.DataFrame(results).to_csv(ENC / "CSI1_table2_bootstrap.csv", index=False)
+print(f"Saved to {ENC / 'CSI1_table2_bootstrap.csv'}")
