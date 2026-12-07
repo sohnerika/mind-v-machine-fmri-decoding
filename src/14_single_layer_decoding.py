@@ -19,7 +19,7 @@ Inputs: results/decoding/resnet50/CSI1_composite_model.npz
         results/split/CSI1_split.npz
 Outputs: results/decoding/resnet50/CSI1_single_layer_decoding.csv (one row
          per model, with CIs)
-Run from src/: python 14_single_layer_decoding.py
+Run from the repo root: python src/14_single_layer_decoding.py
 """
 
 from pathlib import Path

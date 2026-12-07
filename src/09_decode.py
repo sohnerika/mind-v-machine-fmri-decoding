@@ -23,7 +23,7 @@ Inputs: results/decoding/resnet50/CSI1_composite_model.npz
 Outputs: results/decoding/resnet50/CSI1_decoding.csv (one row per test
          image: true image, decoded image, rank of the true image, and its
          posterior probability)
-Run from src/: python 09_decode.py
+Run from the repo root: python src/09_decode.py
 """
 
 from pathlib import Path

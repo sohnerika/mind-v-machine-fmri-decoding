@@ -33,7 +33,7 @@ Outputs: results/decoding/resnet50/CSI1_gaussian_prior_cv.csv (training CV
          score for every layer / PCs / w)
          results/decoding/resnet50/CSI1_gaussian_prior.csv (test results,
          flat vs chosen prior vs best prior with w > 0)
-Run from src/: python 12_gaussian_prior.py
+Run from the repo root: python src/12_gaussian_prior.py
 """
 
 from pathlib import Path

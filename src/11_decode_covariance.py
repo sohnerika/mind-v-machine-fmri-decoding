@@ -32,7 +32,7 @@ Outputs: results/decoding/resnet50/CSI1_noise_model.npz (kept voxels,
          test image, same columns as CSI1_decoding.csv)
          results/decoding/resnet50/CSI1_noise_models.csv (one row per
          likelihood)
-Run from src/: python 11_decode_covariance.py
+Run from the repo root: python src/11_decode_covariance.py
 """
 
 from pathlib import Path

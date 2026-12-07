@@ -13,7 +13,7 @@ Inputs: results/decoding/resnet50/ (CSI1_decoding.csv,
         CSI1_decoding_covariance.csv, CSI1_single_layer_decoding.csv)
 Outputs: results/decoding/resnet50/figures/ (topk_accuracy.png,
          single_layer_top1.png)
-Run from src/: python 15_decoding_figures.py
+Run from the repo root: python src/15_decoding_figures.py
 """
 
 from pathlib import Path

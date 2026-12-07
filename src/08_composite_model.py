@@ -15,7 +15,7 @@ What this code does:
 Inputs: results/encoding/resnet50/ (CSI1_layer*_model.npz)
 Outputs: results/decoding/resnet50/CSI1_composite_model.npz (Y_pred,
          resid_var, best_layer, cv_best, test_idx, roi_of_voxel)
-Run from src/: python 08_composite_model.py
+Run from the repo root: python src/08_composite_model.py
 """
 
 from pathlib import Path

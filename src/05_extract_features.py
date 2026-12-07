@@ -20,7 +20,7 @@ What this code does:
 Inputs: results/y/CSI1_images.csv (row order)
         data/stimuli/BOLD5000_Stimuli/Scene_Stimuli/Presented_Stimuli/
 Outputs: results/features/resnet50/ (CSI1_layer*.npy, CSI1_info.json)
-Run from the repo root: python3 src/05_extract_features.py
+Run from the repo root: python src/05_extract_features.py
 The first run downloads the pretrained weights (about 100 MB).
 """
 

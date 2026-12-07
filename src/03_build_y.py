@@ -23,7 +23,7 @@ Inputs: data/CSI1_trials.csv (trial -> image, in scan order; made by
         data/fmri/roi_betas/BOLD5000_GLMsingle_ROI_betas/py/
 Outputs: results/y/ (CSI1_{ROI}.npy = Y, CSI1_{ROI}_repeats.npy = R,
          CSI1_images.csv = row order shared by every Y matrix)
-Run from the repo root: python3 src/03_build_y.py
+Run from the repo root: python src/03_build_y.py
 """
 
 import sys

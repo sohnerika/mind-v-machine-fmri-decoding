@@ -16,7 +16,7 @@ What this code does:
 Inputs: results/decoding/resnet50/ (CSI1_decoding.csv, CSI1_decoding_covariance.csv)
 Outputs: results/decoding/resnet50/CSI1_decoding_bootstrap.csv (point
          estimate and 95% CI for each decoder, metric, and the difference)
-Run from src/: python 13_decoding_bootstrap.py
+Run from the repo root: python src/13_decoding_bootstrap.py
 """
 
 from pathlib import Path

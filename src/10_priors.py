@@ -23,7 +23,7 @@ Inputs: results/decoding/resnet50/CSI1_composite_model.npz
         results/y/ (CSI1_{ROI}.npy, CSI1_{ROI}_repeats.npy, CSI1_images.csv)
         results/split/CSI1_split.npz
 Outputs: results/decoding/resnet50/CSI1_priors.csv (one row per prior)
-Run from src/: python 10_priors.py
+Run from the repo root: python src/10_priors.py
 """
 
 from pathlib import Path
