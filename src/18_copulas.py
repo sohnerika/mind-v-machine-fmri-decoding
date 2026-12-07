@@ -5,28 +5,36 @@ What this code does:
 * RQ3: checks whether CNN-based predictions and actual voxel responses are
   linked more strongly at their extremes than a Gaussian (linear) model
   implies, using copulas
+* Tests three hypotheses per voxel, compared by AIC:
+      H1 independence (baseline: no dependence once the margins are removed)
+      H2 Gaussian copula (dependence, but no tail dependence)
+      H3 Student-t copula (dependence with tail dependence in both tails)
 * For every voxel with noise ceiling > 0.1 and every ResNet-50 layer, takes
   the 983 test-image pairs (predicted response from 06, actual response)
 * Rank-transforms both into pseudo-observations u, v in (0, 1), so only how
   the two move together is left, not their individual distributions
-* Fits five copula families by maximum likelihood:
-      Gaussian (no tail dependence), Student-t (both tails),
-      Clayton (lower tail), Gumbel (upper tail), Frank (no tail dependence)
-* Picks each voxel's best family by AIC = 2k - 2 log L, and reports the
+* Fits the independence copula (log density 0, so AIC = 0) and four more
+  families by maximum likelihood: Gaussian, Student-t, and as a follow-up
+  check, Clayton (lower tail only), Gumbel (upper tail only) and Frank (no
+  tail dependence, lighter tails than Gaussian)
+* Picks each voxel's best hypothesis (H1-H3) and best family overall by
+  AIC = 2k - 2 log L, and reports the
   tail dependence implied by the fit (lambda_U, lambda_L) along with a
   model-free check: how often both values are in their top (or bottom) 5%
   together, compared with what the voxel's fitted Gaussian copula predicts
   (a symmetric Gaussian gives the same rate in both tails)
-* Voxels with Kendall's tau <= 0 are skipped, since Clayton and Gumbel only
-  model positive dependence
+* Clayton, Gumbel and Frank are only fit to voxels with Kendall's tau > 0,
+  since they model positive dependence here; voxels with tau <= 0 are still
+  scored on H1-H3
 
 Inputs: results/encoding/resnet50/ (CSI1_layer*_model.npz, Y_pred)
         results/y/ (CSI1_{ROI}.npy, CSI1_{ROI}_repeats.npy, CSI1_images.csv)
 Outputs: results/copulas/resnet50/CSI1_copula_voxels.csv (one row per voxel
-         and layer: AIC of each family, best family, tail dependence)
+         and layer: AIC of each family, best hypothesis, best family,
+         tail dependence)
          results/copulas/resnet50/CSI1_copula_summary.csv (one row per ROI
          and layer)
-Run from src/: python 16_copulas.py
+Run from the repo root: python src/18_copulas.py
 """
 
 from pathlib import Path
@@ -41,8 +49,9 @@ SUBJ = "CSI1"
 MODEL = "resnet50"
 LAYERS = ["layer1", "layer2", "layer3", "layer4"]
 ROIS = ["EarlyVis", "LOC", "OPA", "PPA", "RSC"]
-FAMILIES = ["gaussian", "student_t", "clayton", "gumbel", "frank"]
-N_PARAMS = {"gaussian": 1, "student_t": 2, "clayton": 1, "gumbel": 1, "frank": 1}
+FAMILIES = ["independence", "gaussian", "student_t", "clayton", "gumbel", "frank"]
+HYPOTHESES = ["independence", "gaussian", "student_t"]  # H1, H2, H3
+N_PARAMS = {"independence": 0, "gaussian": 1, "student_t": 2, "clayton": 1, "gumbel": 1, "frank": 1}
 REPO = Path(__file__).resolve().parent.parent
 YDIR = REPO / "results" / "y"
 ENC = REPO / "results" / "encoding" / MODEL
@@ -120,13 +129,15 @@ def log_frank(u, v, theta):
 
 def fit(u, v, tau):
     # maximum likelihood for each family; returns max log-likelihood and parameters
-    res = {}
+    res = {"independence": (0.0, np.nan, np.nan)}  # density is 1 everywhere
     r = minimize_scalar(lambda p: -log_gaussian(u, v, p).sum(), bounds=(-0.99, 0.99), method="bounded")
     res["gaussian"] = (-r.fun, r.x, np.nan)
     # Student-t: rho from Kendall's tau (standard for elliptical copulas), nu by maximum likelihood
     rho_t = np.sin(np.pi * tau / 2)
     r = minimize_scalar(lambda ln: -log_student_t(u, v, rho_t, np.exp(ln)).sum(), bounds=(np.log(2), np.log(200)), method="bounded")
     res["student_t"] = (-r.fun, rho_t, np.exp(r.x))
+    if tau <= 0:
+        return res
     r = minimize_scalar(lambda p: -log_clayton(u, v, p).sum(), bounds=(1e-4, 30), method="bounded")
     res["clayton"] = (-r.fun, r.x, np.nan)
     r = minimize_scalar(lambda p: -log_gumbel(u, v, p).sum(), bounds=(1.0001, 30), method="bounded")
@@ -144,7 +155,7 @@ def tail_dependence(family, p1, p2):
         return 0.0, 2 ** (-1 / p1)
     if family == "gumbel":
         return 2 - 2 ** (1 / p1), 0.0
-    return 0.0, 0.0                           # Gaussian and Frank have none
+    return 0.0, 0.0                           # independence, Gaussian and Frank have none
 
 def gaussian_tail(rho):
     # P(V > q | U > q) under a Gaussian copula with correlation rho
@@ -157,7 +168,6 @@ def gaussian_tail(rho):
 # Clayton and Gumbel can overflow at extreme parameters while the optimizer searches
 np.seterr(over="ignore", divide="ignore", invalid="ignore")
 rows = []
-skipped = 0
 for layer in LAYERS:
     Y_pred = m[layer]["Y_pred"].astype(np.float64)
     for v_i in vox:
@@ -165,34 +175,38 @@ for layer in LAYERS:
         u = stats.rankdata(Y_pred[:, v_i]) / (n + 1)
         v = stats.rankdata(Y_test[:, v_i]) / (n + 1)
         tau = stats.kendalltau(u, v).statistic
-        if tau <= 0:
-            skipped += 1
-            continue
         res = fit(u, v, tau)
-        aic = {f: 2 * N_PARAMS[f] - 2 * res[f][0] for f in FAMILIES}
+        aic = {f: 2 * N_PARAMS[f] - 2 * res[f][0] for f in res}
+        best_h = min(HYPOTHESES, key=aic.get)
         best = min(aic, key=aic.get)
         lam_u, lam_l = tail_dependence(best, res[best][1], res[best][2])
         row = {"layer": layer, "voxel": v_i, "ROI": roi_of_voxel[v_i], "tau": tau,
-               "best": best, "lambda_U": lam_u, "lambda_L": lam_l,
+               "best_hypothesis": best_h, "best": best, "lambda_U": lam_u, "lambda_L": lam_l,
                "t_nu": res["student_t"][2],
                "emp_upper": np.mean(v[u > Q_TAIL] > Q_TAIL),
                "emp_lower": np.mean(v[u < 1 - Q_TAIL] < 1 - Q_TAIL),
                "gauss_tail": gaussian_tail(res["gaussian"][1])}
         for f in FAMILIES:
-            row[f"aic_{f}"] = aic[f]
+            row[f"aic_{f}"] = aic.get(f, np.nan)
         rows.append(row)
     print(f"  {layer}: fit")
 
 vox_df = pd.DataFrame(rows)
 vox_df["gauss_minus_best"] = vox_df["aic_gaussian"] - vox_df[[f"aic_{f}" for f in FAMILIES]].min(axis=1)
+vox_df["gauss_minus_t"] = vox_df["aic_gaussian"] - vox_df["aic_student_t"]
 vox_df.to_csv(OUT / f"{SUBJ}_copula_voxels.csv", index=False)
-print(f"skipped {skipped} voxel-layer pairs with tau <= 0")
+print(f"{np.sum(vox_df['tau'] <= 0)} voxel-layer pairs with tau <= 0 (scored on H1-H3 only)")
 
 # == STEP 6: SUMMARY BY ROI AND LAYER == #
 
 summ = []
 for (layer, roi), g in vox_df.groupby(["layer", "ROI"]):
     row = {"layer": layer, "ROI": roi, "n_voxels": len(g), "median_tau": g["tau"].median()}
+    for h in HYPOTHESES:
+        row[f"pct_h_{h}"] = np.mean(g["best_hypothesis"] == h)
+    # t clearly better than Gaussian, and the fitted t's degrees of freedom
+    row["pct_t_beats_gaussian_by_2"] = np.mean(g["gauss_minus_t"] > 2)
+    row["median_t_nu"] = g["t_nu"].median()
     for f in FAMILIES:
         row[f"pct_{f}"] = np.mean(g["best"] == f)
     # a difference of 2 AIC or less is usually treated as no real difference
@@ -208,7 +222,12 @@ summary["ROI"] = pd.Categorical(summary["ROI"], ROIS)
 summary = summary.sort_values(["ROI", "layer"]).reset_index(drop=True)
 summary.to_csv(OUT / f"{SUBJ}_copula_summary.csv", index=False)
 
-print("\nBest copula family by AIC, % of voxels (all layers):")
+print("\nBest hypothesis by AIC (H1 independence, H2 Gaussian, H3 Student-t), % of voxels (all layers):")
+print((100 * pd.crosstab(vox_df["ROI"], vox_df["best_hypothesis"], normalize="index")).round(1).reindex(ROIS)[HYPOTHESES].to_string())
+print(f"Student-t beats Gaussian by more than 2 AIC: {100 * np.mean(vox_df['gauss_minus_t'] > 2):.1f}% of voxel-layer pairs")
+print("Median fitted t degrees of freedom (upper bound 200 = same as Gaussian):")
+print(vox_df.groupby("ROI")["t_nu"].median().round(0).reindex(ROIS).to_string())
+print("\nFollow-up, best of all six families by AIC, % of voxels (all layers):")
 print((100 * pd.crosstab(vox_df["ROI"], vox_df["best"], normalize="index")).round(0).reindex(ROIS).to_string())
 print(f"\nGaussian within 2 AIC of the best family: {100 * np.mean(vox_df['gauss_minus_best'] <= 2):.0f}% of voxel-layer pairs")
 print(f"\nTail check, % of times both values are in their top / bottom {100 * (1 - Q_TAIL):.0f}% together:")
