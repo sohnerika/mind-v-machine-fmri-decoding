@@ -40,7 +40,7 @@ flowchart LR
   <img src="assets/resnet_architecture.svg" alt="ResNet-50 architecture with the early, middle, and deep layers used for feature extraction" width="700">
 </p>
 
-**Step 2: Predict brain activity.** A regression model learns how the CNN features relate to fMRI voxel activity in each brain region. We check how well it predicts brain responses for images it hasn't seen before.
+**Step 2: Predict brain activity.** A regression model learns how the CNN features relate to fMRI voxel activity in each brain region. We reduce each layer's features with PCA, fit a ridge regression for every voxel, and check how well it predicts brain responses for images it hasn't seen before.
  
 **Step 3: Decode the image with Bayes.** Now we flip it. Given a brain scan, we score every candidate image by its likelihood (how well its predicted brain response matches the real scan) and its prior (how likely that image was to begin with), then pick the image with the best combined score.
  
@@ -50,7 +50,7 @@ flowchart LR
   <img src="assets/cnn_layers_brain_regions.svg" alt="CNN layers mapped to expected brain regions: early to EVC, middle to LOC, deep to PPA, OPA, and RSC" width="900">
 </p>
 
-**Step 5: Copulas.** Regression captures the average relationship between predicted and actual brain activity, but not whether that relationship changes at the extremes. Using unseen images, we pair each voxel's predicted response with its actual response, rank-transform both so only how they move together is left, and test three hypotheses: no dependence at all (independence, the baseline), dependence without extra agreement at the extremes (Gaussian copula), and dependence with extra agreement at both extremes (Student-t copula). We pick the best-fitting one using AIC. As a follow-up, we also fit Clayton (extra agreement only when both values are low), Gumbel (only when both are high), and Frank (no tail dependence, with thinner tails than Gaussian).
+**Step 5: Copulas.** Regression captures the average relationship between predicted and actual brain activity, but not whether that relationship changes at the extremes. Using unseen images, we pair each voxel's predicted response with its actual response, rank-transform both so only how they move together is left, and test three hypotheses: no dependence at all (independence, the baseline), dependence without extra agreement at the extremes (Gaussian copula), and dependence with extra agreement at both extremes (Student-t copula). We pick the best-fitting one using AIC.
  
 ---
  
@@ -75,7 +75,7 @@ We focus on participant **CSI1** (15 sessions, 5,254 trials, 4,916 unique images
 ```bash
 aws s3 cp --no-sign-request s3://openneuro.org/ds001499/ data/fmri/ds001499 --recursive --exclude "*" --include "sub-CSI1/*events.tsv"
 ```
-The data files are too big for GitHub, so they're not included in this repo.
+The raw data files are too big for GitHub, so they're not included in this repo.
  
 ### Running the pipeline
 Install the packages with `pip install -r requirements.txt`, then run the scripts in `src/` in order, from the repo root:
@@ -107,18 +107,25 @@ Most scripts finish in seconds. `11_decode_covariance.py` and `14_single_layer_d
  
 ---
  
-## Method 1 Findings: Issues and Next Steps
+## Method 1 Findings: Encoding
  
-### Results so far
+### Results
 - Deeper layers predict the higher visual regions much better. Layer 4 beats Layer 1 in LOC, OPA, PPA, and RSC by 0.15-0.21 in r / noise ceiling
 - Early visual cortex shows no difference between Layer 1 and Layer 4, so the expected early-layer match doesn't appear. Layer 3 predicts it best
 - The best layer for each region reaches 67-79% of the correlation a perfect model could reach, given fMRI noise
+
+<p align="center">
+  <img src="results/encoding/resnet50/figures/layer_profile.png" alt="Median r / noise ceiling by ResNet-50 layer for each ROI" width="440">
+  <img src="results/encoding/resnet50/figures/layer_differences.png" alt="Paired layer differences in r / noise ceiling with 95% bootstrap CIs" width="440">
+</p>
+
 Running Method 1 also surfaced a few weaknesses in our analysis. Some are already fixed and the rest are planned for the next stage.
  
 ### Fixed
  
 | Issue | What we found | Fix |
 |-------|---------------|-----|
+| Noise ceilings were too low | Total variance was estimated from only the 113 repeated images, which underestimated it and inflated scores (RSC was 0.906) | Responses are z-scored within each session, so total variance across all trials is exactly 1; we use that value, following Allen et al. (2022). RSC dropped to 0.790, and the best layer per region was unchanged |
 | Confidence intervals were too narrow | Our first CIs resampled voxels, but neighboring voxels share signal and noise, so they aren't independent. This made the intervals 2-5x too narrow | Resample test images instead (`07_table2_bootstrap.py`). This showed PPA's Layer 3 advantage over Layer 4 is not reliable, so it's now treated as a tie |
 | Results might depend on the noise ceiling cutoff | We drop voxels with a noise ceiling below 0.1, which was an arbitrary choice | Reran with cutoffs from 0.05 to 0.3 (`16_nc_cutoff_robustness.py`). The best layer per region holds from 0.1 to 0.3, and only OPA's tie flips to Layer 4 at 0.05 |
  
@@ -130,7 +137,7 @@ Running Method 1 also surfaced a few weaknesses in our analysis. Some are alread
 | Coarse feature pooling | Averaging each feature map to a 4x4 grid blurs fine spatial detail, which may hurt layer1 for early visual cortex | Try finer pooling for layer1 |
 | PCA keeps different amounts of each layer | 1,000 components keep 97.6% of layer1's variance but only 74.4% of layer3's | Rerun with other numbers of components |
 | Small leak in model selection | Standardization and PCA are fit on all training images, including the CV folds used to pick lambda | Fit them inside each CV fold. The test set is not affected |
-| Noise ceiling uncertainty | The noise ceiling comes from only 113 repeated images, so it could be underestimated, which would inflate scores like RSC's 0.790 | Resample the repeated images to see how stable the ceiling is |
+| Noise ceiling uncertainty | Each voxel's noise is estimated from only 113 repeated images, so about 5-12% of voxels still score above their ceiling | Resample the repeated images to see how stable the ceiling is |
 | Linear readout only | Ridge regression can only find linear relationships between features and voxels | Train a small neural network (MLP) on the same features and compare |
  
 ---
@@ -162,7 +169,7 @@ Given CSI1's brain response to a test image, the decoder scores all 983 test ima
 
 ## RQ3 Findings: Copulas
 
-For each of the 1,423 voxels and each of the 4 layers, we fit copulas to the 983 pairs of predicted and actual test responses and compare the three hypotheses by AIC.
+For each of the 1,423 voxels and each of the 4 layers, we rank-transform the 983 pairs of predicted and actual test responses and compare the three hypotheses by AIC: independence, a Gaussian copula, and a Student-t copula.
 
 | ROI | H1: Independence | H2: Gaussian | H3: Student-t |
 |-----|------------------|--------------|---------------|
@@ -172,11 +179,11 @@ For each of the 1,423 voxels and each of the 4 layers, we fit copulas to the 983
 | PPA | 2.5% | **90.6%** | 6.9% |
 | RSC | 0.4% | **93.6%** | 6.0% |
 
-*Share of voxels (all layers) where each hypothesis has the lowest AIC*
+*Share of fits where each hypothesis has the lowest AIC, pooled across layers (each voxel is counted once per layer)*
 
-- **The Gaussian copula wins in every region.** Independence is rejected almost everywhere, and the Student-t is more than 2 AIC better than Gaussian for only 2.2% of voxels
-- **No tail dependence.** The fitted Student-t degrees of freedom run to the upper bound we allow (200) for the median voxel in LOC, OPA, PPA, and RSC, which makes it the same as a Gaussian. Directly counting how often predicted and actual responses are both in their top or bottom 5% gives 8-11% in these regions, a bit below the 11-13% a Gaussian copula predicts
-- **One exception in early visual cortex.** Both values land in their bottom 5% together 13.2% of the time vs. 9.3% for the top 5%, and a lower-tail-only copula (Clayton) fits about 20% of EarlyVis voxels best in the follow-up. Neither Gaussian nor Student-t can capture this, since both are symmetric
+- **The Gaussian copula wins in every region.** Independence is rejected almost everywhere, so the predictions carry real information about the brain responses. Most Student-t wins in the table are by less than 2 AIC points, which counts as a tie; the Student-t is clearly better (by more than 2 AIC) for only 2.2% of voxels. This supports the Gaussian likelihood used in our Bayesian decoder
+- **No tail dependence.** For the median voxel in LOC, OPA, PPA, and RSC, the fitted Student-t degrees of freedom reach the upper bound we allow (200), which makes it the same as a Gaussian. When a prediction is in its top or bottom 5%, the actual response is too in 8-11% of cases in these regions, a bit below the 11-13% a Gaussian copula predicts and well above the 5% expected under independence. This is consistent with ridge regression shrinking predictions toward the mean, so extreme responses are predicted less extremely
+- **One exception in early visual cortex.** In EarlyVis, when a prediction is in its bottom 5%, the actual response is too 13.2% of the time, vs. 9.3% for the top 5%. The model agrees more closely with weak early visual responses than with strong ones. Gaussian and Student-t copulas are both symmetric, so neither can capture this asymmetry
 
 ---
  
@@ -187,7 +194,7 @@ mind-v-machine-fmri-decoding/
 ├── assets/          # Images and diagrams used in this README
 ├── data/            # BOLD5000 images and fMRI data (not tracked)
 ├── src/             # Feature extraction, models, and decoding code
-├── results/         # Outputs (only the small result tables are tracked)
+├── results/         # Outputs (all except the ResNet features, which are too large for GitHub)
 ├── requirements.txt # Python packages
 ├── LICENSE
 └── README.md
@@ -199,6 +206,8 @@ mind-v-machine-fmri-decoding/
 Python, PyTorch, CNNs, regression, Bayesian inference, copulas, fMRI analysis, data visualization
  
 ## References
+Allen, E. J., St-Yves, G., Wu, Y., Breedlove, J. L., Prince, J. S., Dowdle, L. T., Nau, M., Caron, B., Pestilli, F., Charest, I., Hutchinson, J. B., Naselaris, T., & Kay, K. (2022). A massive 7T fMRI dataset to bridge cognitive neuroscience and artificial intelligence. *Nature Neuroscience, 25*(1), 116-126.
+
 Chang, N., Pyles, J. A., Marcus, A., Gupta, A., Tarr, M. J., & Aminoff, E. M. (2019). BOLD5000, a public fMRI dataset while viewing 5000 visual images. *Scientific Data, 6*, 49.
  
 He, K., Zhang, X., Ren, S., & Sun, J. (2016). Deep residual learning for image recognition. *Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition*, 770-778.
