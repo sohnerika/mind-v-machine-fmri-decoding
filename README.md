@@ -17,7 +17,7 @@ This project puts that idea to the test. Using fMRI scans from people viewing ~5
 |---|----------|----------|
 | **RQ1** | Do early, middle, and deep CNN layers strictly correspond to early, middle, and late visual processing regions in the human brain? | Compare encoding accuracy of each CNN layer across each visual region of interest or ROI |
 | **RQ2** | How much does adding an image prior help the Bayesian model pick the right image, compared to relying only on the predicted brain response? | Compare identification accuracy of likelihood-only vs. full posterior (likelihood × prior) decoding |
-| **RQ3** | Which copula family best captures the non-linear dependency structure and tail behavior between CNN feature representations and fMRI voxel activations? | Fit copulas to feature-voxel pairs and compare by AIC and tail dependence |
+| **RQ3** | Which copula family best captures the non-linear dependency structure and tail behavior between CNN-based predictions and actual fMRI voxel responses? | Fit copulas to each voxel's predicted vs. actual responses and compare independence, Gaussian, and Student-t copulas by AIC and tail dependence |
  
 ---
  
@@ -50,7 +50,7 @@ flowchart LR
   <img src="assets/cnn_layers_brain_regions.svg" alt="CNN layers mapped to expected brain regions: early to EVC, middle to LOC, deep to PPA, OPA, and RSC" width="900">
 </p>
 
-**Step 5: Copulas.** Regression captures the average relationship between predicted and actual brain activity, but not whether that relationship changes at the extremes. Using unseen images, we pair each region's predicted response with its actual response and fit several copula families to these pairs. A Gaussian copula treats the relationship as symmetric, Clayton captures stronger agreement when both values are low, and Gumbel captures stronger agreement when both values are high. We pick the best-fitting family using AIC.
+**Step 5: Copulas.** Regression captures the average relationship between predicted and actual brain activity, but not whether that relationship changes at the extremes. Using unseen images, we pair each voxel's predicted response with its actual response, rank-transform both so only how they move together is left, and test three hypotheses: no dependence at all (independence, the baseline), dependence without extra agreement at the extremes (Gaussian copula), and dependence with extra agreement at both extremes (Student-t copula). We pick the best-fitting one using AIC. As a follow-up, we also fit Clayton (extra agreement only when both values are low), Gumbel (only when both are high), and Frank (no tail dependence, with thinner tails than Gaussian).
  
 ---
  
@@ -97,19 +97,22 @@ Install the packages with `pip install -r requirements.txt`, then run the script
 | 13 | `13_decoding_bootstrap.py` | Bootstrap confidence intervals for decoding accuracy |
 | 14 | `14_single_layer_decoding.py` | Compares decoding with each single layer against the composite model |
 | 15 | `15_decoding_figures.py` | Makes the Method 2 figures |
+| 16 | `16_nc_cutoff_robustness.py` | Checks whether the Method 1 results depend on the noise ceiling cutoff |
+| 17 | `17_encoding_figures.py` | Makes the Method 1 figures |
+| 18 | `18_copulas.py` | Fits copulas to predicted vs. actual voxel responses (RQ3) |
  
-Most scripts finish in seconds. `11_decode_covariance.py` and `14_single_layer_decoding.py` take a few minutes each and `12_gaussian_prior.py` about 1 minute, since they refit the ridge models on every CV fold.
+Most scripts finish in seconds. `11_decode_covariance.py` and `14_single_layer_decoding.py` take a few minutes each and `12_gaussian_prior.py` about 1 minute, since they refit the ridge models on every CV fold. `18_copulas.py` takes about 2 minutes.
 
-`check_outputs.py` confirms the split, brain responses, encoding results, and decoding results match our report. `inspect_roi_betas.py` is an optional look at the raw ROI data.
+`check_outputs.py` confirms the split, brain responses, encoding results, decoding results, and copula results match our report. `inspect_roi_betas.py` is an optional look at the raw ROI data.
  
 ---
  
 ## Method 1 Findings: Issues and Next Steps
  
 ### Results so far
-- Deeper layers predict the higher visual regions much better. Layer 4 beats Layer 1 in LOC, OPA, PPA, and RSC by 0.17-0.22 in r / noise ceiling
+- Deeper layers predict the higher visual regions much better. Layer 4 beats Layer 1 in LOC, OPA, PPA, and RSC by 0.15-0.21 in r / noise ceiling
 - Early visual cortex shows no difference between Layer 1 and Layer 4, so the expected early-layer match doesn't appear. Layer 3 predicts it best
-- The best layer for each region reaches 71-91% of the correlation a perfect model could reach, given fMRI noise
+- The best layer for each region reaches 67-79% of the correlation a perfect model could reach, given fMRI noise
 Running Method 1 also surfaced a few weaknesses in our analysis. Some are already fixed and the rest are planned for the next stage.
  
 ### Fixed
@@ -117,7 +120,7 @@ Running Method 1 also surfaced a few weaknesses in our analysis. Some are alread
 | Issue | What we found | Fix |
 |-------|---------------|-----|
 | Confidence intervals were too narrow | Our first CIs resampled voxels, but neighboring voxels share signal and noise, so they aren't independent. This made the intervals 2-5x too narrow | Resample test images instead (`07_table2_bootstrap.py`). This showed PPA's Layer 3 advantage over Layer 4 is not reliable, so it's now treated as a tie |
-| Results might depend on the noise ceiling cutoff | We drop voxels with a noise ceiling below 0.1, which was an arbitrary choice | Reran with cutoffs from 0.05 to 0.3. The best layer per region holds from 0.05 to 0.2, and only OPA's tie flips at 0.3 |
+| Results might depend on the noise ceiling cutoff | We drop voxels with a noise ceiling below 0.1, which was an arbitrary choice | Reran with cutoffs from 0.05 to 0.3 (`16_nc_cutoff_robustness.py`). The best layer per region holds from 0.1 to 0.3, and only OPA's tie flips to Layer 4 at 0.05 |
  
 ### Next steps
  
@@ -127,7 +130,7 @@ Running Method 1 also surfaced a few weaknesses in our analysis. Some are alread
 | Coarse feature pooling | Averaging each feature map to a 4x4 grid blurs fine spatial detail, which may hurt layer1 for early visual cortex | Try finer pooling for layer1 |
 | PCA keeps different amounts of each layer | 1,000 components keep 97.6% of layer1's variance but only 74.4% of layer3's | Rerun with other numbers of components |
 | Small leak in model selection | Standardization and PCA are fit on all training images, including the CV folds used to pick lambda | Fit them inside each CV fold. The test set is not affected |
-| Noise ceiling uncertainty | The noise ceiling comes from only 113 repeated images, so it could be underestimated, which would inflate scores like RSC's 0.906 | Resample the repeated images to see how stable the ceiling is |
+| Noise ceiling uncertainty | The noise ceiling comes from only 113 repeated images, so it could be underestimated, which would inflate scores like RSC's 0.790 | Resample the repeated images to see how stable the ceiling is |
 | Linear readout only | Ridge regression can only find linear relationships between features and voxels | Train a small neural network (MLP) on the same features and compare |
  
 ---
@@ -140,7 +143,7 @@ Given CSI1's brain response to a test image, the decoder scores all 983 test ima
 - Treating voxels as independent, the decoder picks the right image 4.6% of the time, but it's badly overconfident: it puts 85% of the posterior on its top guess on average
 - Neighboring voxels share noise, so the independent model counts the same evidence many times. Modeling the full noise covariance, estimated from held-out training residuals and shrunk toward the diagonal, raises top-1 accuracy to **16.0%** (95% CI 13.6-18.1%) and top-5 to 34.4%. The gain is +11.4 points (95% CI 9.1-13.7). With a temperature picked on the training images, the decoder's confidence (16.5%) now matches its accuracy
 - **RQ2:** neither prior changes accuracy. The source prior comes out flat because the split is stratified by source, and a Gaussian prior over CNN features only hurts, so CV on the training images picks a weight of 0. Since every test image is the right answer exactly once, the true prior is flat, so a prior can only help by correcting errors in the encoding model
-- Layer 3 alone decodes as well as the composite model (17.3% vs 16.0%, difference not significant), while layers 1, 2, and 4 each do 8-12 points worse. This lines up with Method 1, where Layer 3 also predicted the brain best
+- Layer 3 alone decodes as well as the composite model (17.3% vs 16.0%, difference not significant), while layers 1, 2, and 4 each do 8-12 points worse. This lines up with Method 1, where Layer 3 also predicted most regions best
 
 <p align="center">
   <img src="results/decoding/resnet50/figures/topk_accuracy.png" alt="Top-k identification accuracy for the full-covariance and independent-voxel decoders vs chance" width="440">
@@ -156,11 +159,31 @@ Given CSI1's brain response to a test image, the decoder scores all 983 test ima
 | Image prior couldn't change results | A prior based on image source gives every test image the same probability | Tried a Gaussian prior over CNN features that differs across images (`12_gaussian_prior.py`); it doesn't help either, for the reason above |
 
 ---
+
+## RQ3 Findings: Copulas
+
+For each of the 1,423 voxels and each of the 4 layers, we fit copulas to the 983 pairs of predicted and actual test responses and compare the three hypotheses by AIC.
+
+| ROI | H1: Independence | H2: Gaussian | H3: Student-t |
+|-----|------------------|--------------|---------------|
+| EarlyVis | 4.2% | **83.6%** | 12.2% |
+| LOC | 2.7% | **91.0%** | 6.3% |
+| OPA | 1.8% | **94.2%** | 4.1% |
+| PPA | 2.5% | **90.6%** | 6.9% |
+| RSC | 0.4% | **93.6%** | 6.0% |
+
+*Share of voxels (all layers) where each hypothesis has the lowest AIC*
+
+- **The Gaussian copula wins in every region.** Independence is rejected almost everywhere, and the Student-t is more than 2 AIC better than Gaussian for only 2.2% of voxels
+- **No tail dependence.** The fitted Student-t degrees of freedom run to the upper bound we allow (200) for the median voxel in LOC, OPA, PPA, and RSC, which makes it the same as a Gaussian. Directly counting how often predicted and actual responses are both in their top or bottom 5% gives 8-11% in these regions, a bit below the 11-13% a Gaussian copula predicts
+- **One exception in early visual cortex.** Both values land in their bottom 5% together 13.2% of the time vs. 9.3% for the top 5%, and a lower-tail-only copula (Clayton) fits about 20% of EarlyVis voxels best in the follow-up. Neither Gaussian nor Student-t can capture this, since both are symmetric
+
+---
  
 ## Repo Structure
  
 ```
-mind-vs-machine-fmri-decoding/
+mind-v-machine-fmri-decoding/
 ├── assets/          # Images and diagrams used in this README
 ├── data/            # BOLD5000 images and fMRI data (not tracked)
 ├── src/             # Feature extraction, models, and decoding code
