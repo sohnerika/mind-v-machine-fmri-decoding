@@ -49,6 +49,25 @@ n_ok = summ[summ.layer == "layer1"]["voxels_nc_ok"].sum()
 if n_ok != 1423:
     problems.append(f"voxels with NC > 0.1: expected 1423, got {n_ok}")
 
+# Table 2 image bootstrap (07): which layer differences are reliable
+t2 = pd.read_csv(ENC / "CSI1_table2_bootstrap.csv")
+t2 = t2[t2["method"] == "image"].set_index(["comparison", "ROI"])
+includes_zero = (t2["ci_low"] < 0) & (t2["ci_high"] > 0)
+ties = sorted(includes_zero[includes_zero].index.tolist())
+expected_ties = [("layer3-layer4", "OPA"), ("layer3-layer4", "PPA"), ("layer4-layer1", "EarlyVis")]
+if ties != expected_ties:
+    problems.append(f"Table 2 CIs that include 0 changed: {ties}")
+
+# noise ceiling cutoff robustness (16): best layer per ROI at each cutoff
+rob = pd.read_csv(ENC / "CSI1_nc_cutoff_robustness.csv")
+best = rob[rob["is_best_layer"]].set_index(["cutoff", "ROI"])["layer"]
+for cut in [0.1, 0.2, 0.3]:
+    got = best.loc[cut].to_dict()
+    if got != {"EarlyVis": "layer3", "LOC": "layer3", "OPA": "layer3", "PPA": "layer3", "RSC": "layer4"}:
+        problems.append(f"best layer per ROI at NC > {cut} changed: {got}")
+if best.loc[(0.05, "OPA")] != "layer4":
+    problems.append("OPA best layer at NC > 0.05 is no longer layer4")
+
 # Method 2 decoding (09 to 14)
 def top1(csv):
     return round((pd.read_csv(DEC / csv)["rank"] == 1).mean(), 3)
@@ -70,9 +89,20 @@ layers = pd.read_csv(DEC / "CSI1_single_layer_decoding.csv").set_index("model")[
 if layers.tolist() != [0.045, 0.077, 0.173, 0.068, 0.160]:
     problems.append(f"single-layer top-1 changed: {layers.tolist()}")
 
+# copulas (18): RQ3 hypotheses H1 independence, H2 Gaussian, H3 Student-t
+COP = REPO / "results" / "copulas" / "resnet50"
+cop = pd.read_csv(COP / "CSI1_copula_voxels.csv")
+if len(cop) != 4 * 1423:
+    problems.append(f"copula rows: expected {4 * 1423}, got {len(cop)}")
+h = pd.crosstab(cop["ROI"], cop["best_hypothesis"], normalize="index")
+if (h["gaussian"] < 0.8).any():
+    problems.append(f"Gaussian copula no longer wins over 80% of voxels in every ROI: {h['gaussian'].round(3).to_dict()}")
+if round((cop["gauss_minus_t"] > 2).mean(), 3) != 0.022:
+    problems.append("share of voxels where Student-t beats Gaussian changed")
+
 if problems:
     print("PROBLEMS FOUND:")
     for p in problems:
         print(" -", p)
 else:
-    print("All checks passed: split, Y, Table 1, and Method 2 decoding match the report.")
+    print("All checks passed: split, Y, Tables 1 and 2, NC cutoff check, Method 2 decoding, and copulas match the report.")
