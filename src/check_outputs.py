@@ -100,9 +100,23 @@ if (h["gaussian"] < 0.8).any():
 if round((cop["gauss_minus_t"] > 2).mean(), 3) != 0.022:
     problems.append("share of voxels where Student-t beats Gaussian changed")
 
+# ridge vs ridge + MLP (20, 21): the MLP adds almost nothing before or after decoding
+MLP_ENC = REPO / "results" / "encoding" / "mlp"
+MLP_DEC = REPO / "results" / "decoding" / "mlp"
+comp = pd.read_csv(MLP_ENC / "CSI1_layer3_comparison.csv").set_index(["model", "group"])
+d = comp.loc[("difference (MLP - ridge)", "all ROIs")]
+if round(d["r / NC"], 3) != 0.002 or not (d["r / NC CI low"] > 0):
+    problems.append(f"ridge + MLP r / NC gain changed: {d['r / NC']:.4f} [{d['r / NC CI low']:.4f}, {d['r / NC CI high']:.4f}]")
+mdec = pd.read_csv(MLP_DEC / "CSI1_layer3_mlp_decoding.csv").set_index("model")
+if mdec["top1"].round(3).tolist() != [0.174, 0.176, 0.002]:
+    problems.append(f"ridge vs ridge + MLP decoding top-1 changed: {mdec['top1'].round(3).tolist()}")
+dd = mdec.loc["difference (MLP - ridge)"]
+if not (dd["top1_low"] < 0 < dd["top1_high"]):
+    problems.append("ridge + MLP top-1 gain CI no longer includes 0")
+
 if problems:
     print("PROBLEMS FOUND:")
     for p in problems:
         print(" -", p)
 else:
-    print("All checks passed: split, Y, Tables 1 and 2, NC cutoff check, Method 2 decoding, and copulas match the report.")
+    print("All checks passed: split, Y, Tables 1 and 2, NC cutoff check, Method 2 decoding, copulas, and ridge vs. ridge + MLP match the report.")

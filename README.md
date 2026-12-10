@@ -100,10 +100,13 @@ Install the packages with `pip install -r requirements.txt`, then run the script
 | 16 | `16_nc_cutoff_robustness.py` | Checks whether the Method 1 results depend on the noise ceiling cutoff |
 | 17 | `17_encoding_figures.py` | Makes the Method 1 figures |
 | 18 | `18_copulas.py` | Fits copulas to predicted vs. actual voxel responses (RQ3) |
+| 19 | `19_mlp_encoder.py` | Trains a small neural network (MLP) on ridge's residuals for Layer 3, as a nonlinear comparison model (needs PyTorch) |
+| 20 | `20_encoding_comparison.py` | Compares ridge and ridge + MLP on the test images before decoding (r / noise ceiling, R², RMSE, MAE) |
+| 21 | `21_mlp_decoding.py` | Compares ridge and ridge + MLP after decoding, with the same decoder as `11_decode_covariance.py` |
  
-Most scripts finish in seconds. `11_decode_covariance.py` and `14_single_layer_decoding.py` take a few minutes each and `12_gaussian_prior.py` about 1 minute, since they refit the ridge models on every CV fold. `18_copulas.py` takes about 2 minutes.
+Most scripts finish in seconds. `11_decode_covariance.py` and `14_single_layer_decoding.py` take a few minutes each and `12_gaussian_prior.py` about 1 minute, since they refit the ridge models on every CV fold. `18_copulas.py` takes about 2 minutes and `21_mlp_decoding.py` about 3 minutes.
 
-`check_outputs.py` confirms the split, brain responses, encoding results, decoding results, and copula results match our report. `inspect_roi_betas.py` is an optional look at the raw ROI data.
+`check_outputs.py` confirms the split, brain responses, encoding results, decoding results, copula results, and ridge vs. ridge + MLP comparison match our report. `inspect_roi_betas.py` is an optional look at the raw ROI data.
  
 ---
  
@@ -128,6 +131,7 @@ Running Method 1 also surfaced a few weaknesses in our analysis. Some are alread
 | Noise ceilings were too low | Total variance was estimated from only the 113 repeated images, which underestimated it and inflated scores (RSC was 0.906) | Responses are z-scored within each session, so total variance across all trials is exactly 1; we use that value, following Allen et al. (2022). RSC dropped to 0.790, and the best layer per region was unchanged |
 | Confidence intervals were too narrow | Our first CIs resampled voxels, but neighboring voxels share signal and noise, so they aren't independent. This made the intervals 2-5x too narrow | Resample test images instead (`07_table2_bootstrap.py`). This showed PPA's Layer 3 advantage over Layer 4 is not reliable, so it's now treated as a tie |
 | Results might depend on the noise ceiling cutoff | We drop voxels with a noise ceiling below 0.1, which was an arbitrary choice | Reran with cutoffs from 0.05 to 0.3 (`16_nc_cutoff_robustness.py`). The best layer per region holds from 0.1 to 0.3, and only OPA's tie flips to Layer 4 at 0.05 |
+| Linear readout only | Ridge regression can only find linear relationships between features and voxels | Added a small neural network (MLP, one hidden layer of 512 units) trained on ridge's residuals for Layer 3 (`19_mlp_encoder.py`). It starts as exactly ridge and only keeps changes that help on held-out CV images. Before decoding, it raises median r / noise ceiling by only 0.002 (95% CI 0.001-0.008; `20_encoding_comparison.py`). After decoding, top-1 is 17.6% vs. 17.4% for ridge, a difference of +0.2 points (95% CI -0.8 to 1.1; `21_mlp_decoding.py`). So the linear readout already captures nearly everything these features predict |
  
 ### Next steps
  
@@ -138,7 +142,6 @@ Running Method 1 also surfaced a few weaknesses in our analysis. Some are alread
 | PCA keeps different amounts of each layer | 1,000 components keep 97.6% of layer1's variance but only 74.4% of layer3's | Rerun with other numbers of components |
 | Small leak in model selection | Standardization and PCA are fit on all training images, including the CV folds used to pick lambda | Fit them inside each CV fold. The test set is not affected |
 | Noise ceiling uncertainty | Each voxel's noise is estimated from only 113 repeated images, so about 5-12% of voxels still score above their ceiling | Resample the repeated images to see how stable the ceiling is |
-| Linear readout only | Ridge regression can only find linear relationships between features and voxels | Train a small neural network (MLP) on the same features and compare |
  
 ---
  
