@@ -82,8 +82,8 @@ Install the packages with `pip install -r requirements.txt`, then run the script
  
 | Step | Script | What it does |
 |------|--------|--------------|
-| 1 | `01_download_csi1_typed.sh` | Downloads the data |
-| 2 | `02_build_trial_table_events.py` | Builds the trial table that maps each trial to its image. Its output, `CSI1_trials.csv`, needs to be in `data/` for the next step |
+| 1 | `01_download_csi1_typed.sh` | Optional: downloads CSI1's whole-brain betas and image-name list from Figshare. The pipeline only needs the files in "Getting the data" |
+| 2 | `02_build_trial_table_events.py` | Builds the trial table that maps each trial to its image and saves it to `data/CSI1_trials.csv` for the next step |
 | 3 | `03_build_y.py` | Builds the brain response matrices. Combines hemispheres, z-scores each voxel within each session, and averages repeated images |
 | 4 | `04_make_split.py` | Splits images into train (80%) and test (20%), stratified by image source, with 5 CV folds |
 | 5 | `05_extract_features.py` | Extracts ResNet-50 features from all four layers |
@@ -184,7 +184,7 @@ For each of the 1,423 voxels and each of the 4 layers, we rank-transform the 983
 
 *Share of fits where each hypothesis has the lowest AIC, pooled across layers (each voxel is counted once per layer)*
 
-- **The Gaussian copula wins in every region.** Independence is rejected almost everywhere, so the predictions carry real information about the brain responses. Most Student-t wins in the table are by less than 2 AIC points, which counts as a tie; the Student-t is clearly better (by more than 2 AIC) for only 2.2% of voxels. This supports the Gaussian likelihood used in our Bayesian decoder
+- **The Gaussian copula wins in every region.** Independence is rejected almost everywhere, so the predictions carry real information about the brain responses. Most Student-t wins in the table are by less than 2 AIC points, which counts as a tie; the Student-t is better by more than 2 AIC points in only 2.2% of fits. This supports the Gaussian likelihood used in our Bayesian decoder
 - **No tail dependence.** For the median voxel in LOC, OPA, PPA, and RSC, the fitted Student-t degrees of freedom reach the upper bound we allow (200), which makes it the same as a Gaussian. When a prediction is in its top or bottom 5%, the actual response is too in 8-11% of cases in these regions, a bit below the 11-13% a Gaussian copula predicts and well above the 5% expected under independence. This is consistent with ridge regression shrinking predictions toward the mean, so extreme responses are predicted less extremely
 - **One exception in early visual cortex.** In EarlyVis, when a prediction is in its bottom 5%, the actual response is too 13.2% of the time, vs. 9.3% for the top 5%. The model agrees more closely with weak early visual responses than with strong ones. Gaussian and Student-t copulas are both symmetric, so neither can capture this asymmetry
 
