@@ -2,15 +2,18 @@
 # Download BOLD5000 Release 2.0 TYPED betas for CSI1, plus the brain mask and the
 # image-name list, and verify each file against Figshare's MD5 checksum.
 #
-# Usage (from the folder that holds ds001499 and BOLD5000_Stimuli):
-#     cd ~/Documents/bold5000
-#     caffeinate -i bash 01_download_csi1_typed.sh
+# Optional: the pipeline only uses the ROI betas (see "Getting the data" in the
+# README). These whole-brain files are for looking beyond the five ROIs, and
+# CSI1_imgnames.txt is used by inspect_roi_betas.py to check the trial order.
+#
+# Run from the repo root (saves to data/fmri/betas/CSI1/):
+#     caffeinate -i bash src/01_download_csi1_typed.sh
 #
 # Safe to rerun: files that are already complete and verified are skipped, and
 # interrupted downloads resume where they stopped.
 
 set -u
-OUT="betas/CSI1"
+OUT="data/fmri/betas/CSI1"
 mkdir -p "$OUT"
 UA="Mozilla/5.0"
 

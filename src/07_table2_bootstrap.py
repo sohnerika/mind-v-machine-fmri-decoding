@@ -11,6 +11,8 @@ What this code does:
 
 Inputs: results/encoding/resnet50/ (CSI1_voxels.csv, CSI1_layer*_model.npz)
         results/y/ (CSI1_{ROI}.npy)
+Outputs: results/encoding/resnet50/CSI1_table2_bootstrap.csv (one row per
+         comparison, ROI, and bootstrap method, with 95% CIs)
 Run from the repo root: python src/07_table2_bootstrap.py
 """
 

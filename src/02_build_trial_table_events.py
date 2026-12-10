@@ -9,12 +9,13 @@ What this code does:
   BOLD5000_Stimuli, to confirm every trial matches the image recorded
   as shown
 
-Inputs: OpenNeuro events.tsv files and BOLD5000_Stimuli presentation lists
-Output: <SUBJ>_trials.csv (one row per trial, in scan order; 5,254 trials
-        for CSI1)
-Run from Terminal, inside ~/bold5000:
-    python3 02_build_trial_table_events.py          CSI1 by default
-    python3 02_build_trial_table_events.py CSI2     another subject
+Inputs: data/fmri/ds001499/sub-<SUBJ>/ (OpenNeuro events.tsv files)
+        data/stimuli/BOLD5000_Stimuli/ (images and presentation lists)
+Outputs: data/<SUBJ>_trials.csv (one row per trial, in scan order; 5,254
+         trials for CSI1), which 03 reads
+Run from the repo root:
+    python src/02_build_trial_table_events.py          CSI1 by default
+    python src/02_build_trial_table_events.py CSI2     another subject
 """
 
 import re
@@ -25,18 +26,14 @@ import pandas as pd
 
 SUBJ = sys.argv[1] if len(sys.argv) > 1 else "CSI1"
 
-# Use the folder this script sits in; fall back to ~/bold5000 and ~/Documents/bold5000.
-candidates = [Path(__file__).resolve().parent, Path.home() / "bold5000",
-              Path.home() / "Documents" / "bold5000"]
-BASE = next((c for c in candidates if (c / "ds001499" / f"sub-{SUBJ}").is_dir()), None)
-if BASE is None:
-    sys.exit("Could not find ds001499/sub-" + SUBJ + " in any of:\n  "
-             + "\n  ".join(str(c) for c in candidates)
-             + "\nPut this script in the folder that contains ds001499 and BOLD5000_Stimuli.")
-print("Using data folder:", BASE)
-EVENTS = BASE / "ds001499" / f"sub-{SUBJ}"
-STIM = BASE / "BOLD5000_Stimuli"
-OUT = BASE / f"{SUBJ}_trials.csv"
+REPO = Path(__file__).resolve().parent.parent
+DATA = REPO / "data"
+EVENTS = DATA / "fmri" / "ds001499" / f"sub-{SUBJ}"
+STIM = DATA / "stimuli" / "BOLD5000_Stimuli"
+OUT = DATA / f"{SUBJ}_trials.csv"
+for folder in [EVENTS, STIM]:
+    if not folder.is_dir():
+        sys.exit(f"Not found: {folder}. See 'Getting the data' in the README.")
 
 
 def num(pattern, text):

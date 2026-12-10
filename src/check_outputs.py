@@ -1,3 +1,19 @@
+"""
+Written by: Erika Sohn and Brianna Quinn
+
+What this code does:
+* Checks that the saved results still match the numbers in our report, so a
+  rerun or code change that shifts a result gets caught
+* Covers the split (04), brain responses (03), Table 1 and Table 2 (06, 07),
+  the noise ceiling cutoff check (16), Method 2 decoding (09 to 14), copulas
+  (18), and ridge vs. ridge + MLP (20, 21)
+* Skips the feature check if results/features/ isn't downloaded
+
+Inputs: results/ (split, y, encoding, decoding, copulas)
+Outputs: printed list of problems, or a message that all checks passed
+Run from the repo root: python src/check_outputs.py
+"""
+
 import json
 from pathlib import Path
 

@@ -1,13 +1,19 @@
 """
 Written by: Erika Sohn
 
-Usage (inside the folder with CSI1_trials.csv):
-    python3 inspect_roi_betas.py
+What this code does:
+* Optional look at the raw ROI data before running the pipeline
+* Unzips BOLD5000_GLMsingle_ROI_betas.zip into data/fmri/roi_betas/ (once,
+  only if it isn't unzipped already)
+* Lists every file with its shape (npy, mat, h5, nii, txt/csv)
+* Compares CSI1_imgnames.txt with the image column of CSI1_trials.csv, to
+  confirm the trial order matches the order of the betas
 
-What it does:
-  1. Unzips BOLD5000_GLMsingle_ROI_betas.zip into roi_betas/ (once).
-  2. Lists every file with its shape (npy, mat, h5, nii, txt/csv).
-  3. Compares CSI1_imgnames.txt with the image column of CSI1_trials.csv.
+Inputs: data/fmri/roi_betas/ (or data/fmri/BOLD5000_GLMsingle_ROI_betas.zip)
+        data/CSI1_trials.csv (from 02)
+        CSI1_imgnames.txt (from 01, in data/fmri/betas/CSI1/, or inside roi_betas/)
+Outputs: printed summary only
+Run from the repo root: python src/inspect_roi_betas.py
 """
 import zipfile
 from pathlib import Path
@@ -15,9 +21,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-BASE = Path(__file__).resolve().parent
-ZIP = BASE / "BOLD5000_GLMsingle_ROI_betas.zip"
-OUT = BASE / "roi_betas"
+REPO = Path(__file__).resolve().parent.parent
+FMRI = REPO / "data" / "fmri"
+ZIP = FMRI / "BOLD5000_GLMsingle_ROI_betas.zip"
+OUT = FMRI / "roi_betas"
 
 
 def describe(p):
@@ -58,7 +65,7 @@ def describe_h5(p, label):
 # 1. Unzip once
 if not OUT.exists():
     if not ZIP.exists():
-        raise SystemExit(f"Not found: {ZIP}. Move the zip into {BASE} first.")
+        raise SystemExit(f"Not found: {OUT} or {ZIP}. See 'Getting the data' in the README.")
     print("Unzipping ...")
     with zipfile.ZipFile(ZIP) as z:
         z.extractall(OUT)
@@ -71,8 +78,8 @@ for p in files:
     print(f"  {str(p.relative_to(OUT)):70s} {mb:8.1f} MB  {describe(p)}")
 
 # 3. Image-order check
-trials = BASE / "CSI1_trials.csv"
-names_file = next((p for p in [BASE / "CSI1_imgnames.txt", *OUT.rglob("CSI1_imgnames.txt")]
+trials = REPO / "data" / "CSI1_trials.csv"
+names_file = next((p for p in [FMRI / "betas" / "CSI1" / "CSI1_imgnames.txt", *OUT.rglob("CSI1_imgnames.txt")]
                    if p.exists()), None)
 if trials.exists() and names_file:
     table = pd.read_csv(trials)["image"].tolist()
@@ -89,4 +96,4 @@ if trials.exists() and names_file:
             print(f"  first difference at trial {bad + 1}: table={table[bad]!r} names={names[bad]!r}")
         print("  first 3 names in file:", names[:3])
 else:
-    print("\nSkipped order check (need CSI1_trials.csv and CSI1_imgnames.txt here).")
+    print("\nSkipped order check (need data/CSI1_trials.csv and CSI1_imgnames.txt).")
