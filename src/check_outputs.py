@@ -112,9 +112,9 @@ if len(cop) != 4 * 1423:
     problems.append(f"copula rows: expected {4 * 1423}, got {len(cop)}")
 h = pd.crosstab(cop["ROI"], cop["best_hypothesis"], normalize="index")
 if (h["gaussian"] < 0.8).any():
-    problems.append(f"Gaussian copula no longer wins over 80% of voxels in every ROI: {h['gaussian'].round(3).to_dict()}")
+    problems.append(f"Gaussian copula no longer wins over 80% of fits in every ROI: {h['gaussian'].round(3).to_dict()}")
 if round((cop["gauss_minus_t"] > 2).mean(), 3) != 0.022:
-    problems.append("share of voxels where Student-t beats Gaussian changed")
+    problems.append("share of fits where Student-t beats Gaussian by more than 2 AIC changed")
 
 # ridge vs ridge + MLP (20, 21): the MLP adds almost nothing before or after decoding
 MLP_ENC = REPO / "results" / "encoding" / "mlp"

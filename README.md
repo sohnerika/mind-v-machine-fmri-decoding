@@ -153,7 +153,7 @@ Given CSI1's brain response to a test image, the decoder scores all 983 test ima
 - Treating voxels as independent, the decoder picks the right image 4.6% of the time, but it's badly overconfident: it puts 85% of the posterior on its top guess on average
 - Neighboring voxels share noise, so the independent model counts the same evidence many times. Modeling the full noise covariance, estimated from held-out training residuals and shrunk toward the diagonal, raises top-1 accuracy to **16.0%** (95% CI 13.6-18.1%) and top-5 to 34.4%. The gain is +11.4 points (95% CI 9.1-13.7). With a temperature picked on the training images, the decoder's confidence (16.5%) now matches its accuracy
 - **RQ2:** neither prior changes accuracy. The source prior comes out flat because the split is stratified by source, and a Gaussian prior over CNN features only hurts, so CV on the training images picks a weight of 0. Since every test image is the right answer exactly once, the true prior is flat, so a prior can only help by correcting errors in the encoding model
-- Layer 3 alone decodes as well as the composite model (17.3% vs 16.0%, difference not significant), while layers 1, 2, and 4 each do 8-12 points worse. This lines up with Method 1, where Layer 3 also predicted most regions best
+- Layer 3 alone decodes as well as the composite model (17.3% vs 16.0%, difference not significant), while layers 1, 2, and 4 are 10-13 points below Layer 3. This lines up with Method 1, where Layer 3 also predicted most regions best
 
 <p align="center">
   <img src="results/decoding/resnet50/figures/topk_accuracy.png" alt="Top-k identification accuracy for the full-covariance and independent-voxel decoders vs chance" width="440">
