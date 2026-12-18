@@ -1,0 +1,153 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,hmargin=0.7in,vmargin=0.45in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[font=small,skip=3pt]{caption}
+\setlength{\textfloatsep}{6pt}\setlength{\intextsep}{4pt}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\titleformat{\section}{\fontsize{12}{14}\selectfont\bfseries}{}{0pt}{}
+\titleformat{\subsection}{\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{6pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+\setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}
+\setlength{\abovedisplayshortskip}{2pt}\setlength{\belowdisplayshortskip}{2pt}
+
+\begin{center}
+{\fontsize{12}{14}\selectfont\bfseries Mind vs.\ Machine: Comparing CNN-layer Representations\\[2pt]
+to Human Visual Cortex via Bayesian Image Decoding}\\[6pt]
+Group T16: Brianna Quinn and Erika Sohn\\
+DS4420: Advanced Machine Learning Section 01 - Final Report - December 18, 2026
+\end{center}
+
+\section*{I.\ Introduction \& Motivation}
+
+Our research is motivated by the efficient coding hypothesis~\cite{barlow1961,shannon1948} and existing computational studies, which suggest that deeper CNN layers correspond to higher visual regions~\cite{yamins2014,guclu2015}. However, there has been limited exploration of this on BOLD5000, where representational similarity found limited alignment in early visual cortex (EarlyVis)~\cite{chang2019}. Therefore, we explore this gap with an encoding model that predicts voxel responses from CNN features and a Bayesian decoder that inverts it for image identification~\cite{naselaris2009}. Specifically, we ask:
+\textbf{RQ1)} Do earlier and later CNN layers preferentially predict responses in early and higher-order visual regions, respectively?
+\textbf{RQ2)} To what extent does incorporating an image prior improve identification accuracy?
+\textbf{RQ3)} Which copula best characterizes dependence between predicted and observed voxel responses, including tail dependence?
+
+We hypothesize that accuracy peaks at layer1 for EarlyVis, layers 2-3 for the object-selective lateral occipital complex (LOC), and layer4 for the scene-selective PPA, OPA and RSC.
+
+\section*{II.\ ML Methodology \& Data Collection}
+
+BOLD5000 contains fMRI responses to 4,916 natural images from COCO, ImageNet, and a scene set~\cite{chang2019}. We analyze one participant (CSI1, 15 sessions, 5,254 trials) using the Release 2.0 GLMsingle estimates~\cite{prince2022} across five regions of interest: EarlyVis, LOC, OPA, PPA, and RSC. In the fMRI BOLD signal, these regions comprise 1,685 voxels, which are small 3D cubes of brain tissue, each with its own measured response to every natural-image stimulus. Responses are z-scored within each session and averaged over repeats. Images are then split 80/20, stratified by source (3,933 train / 983 test), with all 113 repeated images in the test set. Their repeats give each voxel's noise ceiling, $\mathrm{NC} = \sqrt{\sigma_s^2/(\sigma_s^2 + \sigma_n^2\,\overline{1/n})}$, where $\overline{1/n}$ averages $1/n$ over test images and $\sigma_s^2 = 1 - \sigma_n^2$ because responses have unit variance. We analyze the 1,423 voxels with $\mathrm{NC} > 0.1$.
+
+\subsection*{Method 1: Encoding}
+Each image passes through a ResNet-50 CNN model pretrained on ImageNet~\cite{he2016}, structured as four layers, layer1 through layer4, with 3, 4, 6 and 3 residual blocks, respectively. Their features progress from edges and textures toward object- and scene-level structure. Each layer is average pooled to a $4\times4$ grid, standardized, and reduced to 1,000 PCA components fit on training images only. We fit a separate ridge regression for each voxel, where its penalty $\lambda_v$ is selected from 22 values via five-fold CV,
+\[
+\hat{\mathbf{w}}_v = \arg\min_{\mathbf{w}} \|\mathbf{y}_v - Z\mathbf{w}\|^2 + \lambda_v\|\mathbf{w}\|^2.
+\] Each voxel is scored by its test correlation normalized by its noise ceiling ($r/\mathrm{NC}$). CIs are estimated by bootstrapping test images 1,000 times. As a robustness check, we train an MLP in PyTorch with one hidden layer of 512 ReLU units and a linear output layer. It is fit to the layer3 ridge residuals, the part of each voxel's response that ridge fails to predict. Adding the MLP's predicted residual to the ridge prediction may further capture any signal the linear readout misses.
+
+\subsection*{Method 2: Bayesian Decoding (Image Identification)}
+For a measured response $\mathbf{r}$ and a candidate image $s$~\cite{naselaris2009},
+\[
+\log p(s \mid \mathbf{r}) = -\frac{1}{2T}\,\big(\mathbf{r}-\hat{\mathbf{y}}(s)\big)^{\top}\Sigma^{-1}\big(\mathbf{r}-\hat{\mathbf{y}}(s)\big) + w\log p(s) + \text{const},
+\]
+where $\hat{\mathbf{y}}(s)$ uses each voxel's best layer by CV. In Phase I, $\Sigma$ was diagonal, treating voxels as independent. We now estimate the full noise covariance $S$ from held-out training residuals and shrink it toward its diagonal~\cite{ledoit2004,schafer2005}, $\Sigma = (1-\alpha)S + \alpha\,\operatorname{diag}(S)$, with $\alpha = 0.7$ chosen by top-1 accuracy and $T = 2.0$ by the true image's mean log posterior on the training folds. For RQ2, we compare a flat prior, a source-based prior, and a Gaussian prior over CNN features with CV-selected weight $w$. Each test response is scored against all 983 test images, where chance is 0.1\%.
+
+\subsection*{Copulas}
+For each voxel and layer, we rank-transform the predicted and actual test responses and compare an independence baseline, a Gaussian copula, which has no tail dependence, and a Student-$t$ copula, which does~\cite{nelsen2006}, by AIC~\cite{akaike1974}. We add pretrained CNN features, a ridge penalty per voxel, noise-ceiling normalization, a shrunk full-covariance likelihood with a tuned temperature, copulas, and a residual MLP.
+
+\section*{III.\ ML Results \& Conclusions}
+
+\textbf{Method 1 / RQ1: deeper layers win, except in EarlyVis.} Deeper layers predict the object- and scene-selective regions much better. In LOC, OPA, PPA, and RSC, layer4 beats layer1 by 0.15-0.21, with every CI excluding zero (Table~\ref{tab:encoding}). EarlyVis, however, shows no difference between layer1 and layer4 and is predicted best by layer3. LOC peaks at layer3 and RSC at layer4, matching our hypothesis, while OPA and PPA tie between layer3 and layer4. The best layers reach 67-79\% of the attainable correlation (raw $r$ 0.23-0.28) and hold for noise-ceiling cutoffs from 0.1-0.3. The residual MLP barely changes encoding or decoding, suggesting the linear readout captures most of what these features predict. Layer3 median $r/\mathrm{NC}$ rises from 0.696 to 0.698 ($+0.002$, CI $+0.0005$ to $+0.0076$), and top-1 accuracy is 17.6\% vs.\ 17.4\% for ridge from the same five-fold models (CI $-0.8$ to $+1.1$\,pts).
+
+\begin{table}[h]
+\centering
+\caption{Median $r/\mathrm{NC}$ by region and layer (983 test images, best in bold), with paired differences and 95\% CIs.}
+\label{tab:encoding}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccll}
+\toprule
+Region & layer1 & layer2 & layer3 & layer4 & layer4 $-$ layer1 & layer3 $-$ layer4 \\
+\midrule
+EarlyVis & 0.579 & 0.624 & \textbf{0.690} & 0.595 & $+0.003$ [$-0.033$, $+0.040$] & $+0.081$ [$+0.058$, $+0.104$] \\
+LOC      & 0.506 & 0.568 & \textbf{0.710} & 0.678 & $+0.172$ [$+0.135$, $+0.217$] & $+0.026$ [$+0.001$, $+0.048$] \\
+OPA      & 0.488 & 0.542 & \textbf{0.670} & 0.669 & $+0.179$ [$+0.139$, $+0.217$] & $-0.002$ [$-0.023$, $+0.019$] \\
+PPA      & 0.560 & 0.616 & \textbf{0.726} & 0.704 & $+0.154$ [$+0.126$, $+0.184$] & $+0.006$ [$-0.012$, $+0.024$] \\
+RSC      & 0.584 & 0.623 & 0.731 & \textbf{0.790} & $+0.208$ [$+0.154$, $+0.260$] & $-0.057$ [$-0.090$, $-0.028$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Method 2 / RQ2: modeling noise correlations more than triples accuracy, but neither prior improves it.} With independent voxels, the decoder is right 4.6\% of the time while placing 85\% of the posterior on its top guess, likely because neighboring voxels share noise, so it counts the same evidence multiple times. The full covariance raises top-1 accuracy to 16.0\% (95\% CI 13.6-18.1\%), about 160 times chance, a gain of $+11.4$\,pts (CI 9.1-13.7), and its average confidence of 16.5\% now matches its accuracy (Table~\ref{tab:decoding}). The layer3 model alone decodes as well as the composite ($+1.3$\,pts, CI $-0.9$ to $+3.5$), while layer1, layer2, and layer4 are 8-12 points below the composite, mirroring Method 1. As for the priors, stratifying by source flattens the source prior, so it cannot change accuracy. The Gaussian CNN-feature prior only lowers cross-validated accuracy, so CV sets its weight to 0.
+
+\begin{table}[h]
+\centering
+\caption{Identification among 983 test images (95\% bootstrap CIs; chance top-1 = 0.1\%).}
+\label{tab:decoding}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Decoder & Top-1 (\%) & Top-5 (\%) & Median Rank \\
+\midrule
+Independent voxels (Phase I likelihood) & 4.6 [3.4, 6.0] & 13.4 & 55 \\
+Full covariance, composite model & 16.0 [13.6, 18.1] & 34.4 & 13 \\
+Full covariance, layer1 / layer2 / layer3 / layer4 & 4.5 / 7.7 / 17.3 / 6.8 & 14.1 / 19.7 / 36.9 / 21.8 & 54 / 33 / 12 / 28 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{RQ3: the Gaussian copula fits best.} The Gaussian copula has the lowest AIC for 84-94\% of fits in every region, independence for at most 4.2\%, and the Student-$t$ beats the Gaussian by $\Delta\mathrm{AIC} > 2$ in only 2.2\% of fits. Its fitted degrees of freedom reach our cap of 200 for over half of fits, making it effectively Gaussian, so there is little evidence of tail dependence, consistent with Method 2's Gaussian likelihood. The exception is EarlyVis, where both responses fall in their bottom 5\% together 13.2\% of the time, versus 9.3\% for the top 5\% and 11.8\% under a Gaussian copula.
+
+\subsection*{Conclusions \& Limitations}
+\enlargethispage{2\baselineskip}
+Our results find that deeper CNN layers best predict object- and scene-selective regions, but EarlyVis is best predicted by intermediate layers. For decoding, modeling shared voxel noise more than triples accuracy, while an image prior adds nothing in our closed-set design, and the Gaussian copula fits best for most voxels, supporting the decoder's Gaussian likelihood. We study one participant and a closed set of 983 images, which more participants and open-set decoding would address. Without an untrained-network baseline, we cannot fully separate ImageNet training effects from architectural ones, and our $4\times4$ pooling may blur fine EarlyVis detail. An untrained ResNet-50 and finer layer1 pooling could effectively address both.
+
+\vfill
+\noindent\raisebox{9pt}[0pt][0pt]{Code: \url{https://github.com/sohnerika/mind-v-machine-fmri-decoding}}
+
+\newpage
+\begin{thebibliography}{99}
+\small
+
+\bibitem{barlow1961}
+H.~B. Barlow. Possible principles underlying the transformations of sensory messages. In W.~A. Rosenblith, editor, \emph{Sensory Communication}, pages 217-234. MIT Press, 1961.
+
+\bibitem{shannon1948}
+C.~E. Shannon. A mathematical theory of communication. \emph{Bell System Technical Journal}, 27(3):379-423, 1948.
+
+\bibitem{yamins2014}
+D.~L.~K. Yamins, H.~Hong, C.~F. Cadieu, E.~A. Solomon, D.~Seibert, and J.~J. DiCarlo. Performance-optimized hierarchical models predict neural responses in higher visual cortex. \emph{Proceedings of the National Academy of Sciences}, 111(23):8619-8624, 2014.
+
+\bibitem{guclu2015}
+U.~G\"u\c{c}l\"u and M.~A.~J. van Gerven. Deep neural networks reveal a gradient in the complexity of neural representations across the ventral stream. \emph{Journal of Neuroscience}, 35(27):10005-10014, 2015.
+
+\bibitem{chang2019}
+N.~Chang, J.~A. Pyles, A.~Marcus, A.~Gupta, M.~J. Tarr, and E.~M. Aminoff. BOLD5000, a public fMRI dataset while viewing 5000 visual images. \emph{Scientific Data}, 6:49, 2019.
+
+\bibitem{naselaris2009}
+T.~Naselaris, R.~J. Prenger, K.~N. Kay, M.~Oliver, and J.~L. Gallant. Bayesian reconstruction of natural images from human brain activity. \emph{Neuron}, 63(6):902-915, 2009.
+
+\bibitem{prince2022}
+J.~S. Prince, I.~Charest, J.~W. Kurzawski, J.~A. Pyles, M.~J. Tarr, and K.~N. Kay. Improving the accuracy of single-trial fMRI response estimates using GLMsingle. \emph{eLife}, 11:e77599, 2022.
+
+\bibitem{he2016}
+K.~He, X.~Zhang, S.~Ren, and J.~Sun. Deep residual learning for image recognition. In \emph{Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition}, pages 770-778, 2016.
+
+\bibitem{ledoit2004}
+O.~Ledoit and M.~Wolf. A well-conditioned estimator for large-dimensional covariance matrices. \emph{Journal of Multivariate Analysis}, 88(2):365-411, 2004.
+
+\bibitem{schafer2005}
+J.~Sch\"afer and K.~Strimmer. A shrinkage approach to large-scale covariance matrix estimation and implications for functional genomics. \emph{Statistical Applications in Genetics and Molecular Biology}, 4(1):32, 2005.
+
+\bibitem{nelsen2006}
+R.~B. Nelsen. \emph{An Introduction to Copulas}. Springer, second edition, 2006.
+
+\bibitem{akaike1974}
+H.~Akaike. A new look at the statistical model identification. \emph{IEEE Transactions on Automatic Control}, 19(6):716-723, 1974.
+
+\end{thebibliography}
+
+\end{document}
